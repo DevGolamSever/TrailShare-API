@@ -5,20 +5,41 @@ let blobServiceClient;
 let containerClient;
 
 // Initialize Blob Storage client
-function initializeStorage() {
+async function initializeStorage() {
   try {
+    if (!config.storage.connectionString) {
+      throw new Error('Azure Blob Storage connection string is not configured');
+    }
+
+    console.log(`Initializing Azure Blob Storage with container: '${config.storage.container}'`);
     blobServiceClient = BlobServiceClient.fromConnectionString(config.storage.connectionString);
     containerClient = blobServiceClient.getContainerClient(config.storage.container);
     
     // Create container if it doesn't exist
-    containerClient.createIfNotExists().catch(err => {
-      console.error('Error creating storage container:', err);
-    });
+    try {
+      await containerClient.createIfNotExists();
+      console.log(`Azure Blob Storage container '${config.storage.container}' ready`);
+    } catch (err) {
+      // Check if container already exists (409 conflict is OK)
+      if (err.statusCode === 409) {
+        console.log(`Azure Blob Storage container '${config.storage.container}' already exists`);
+      } else {
+        console.error('Error creating storage container:', err.message);
+        // Log the error details for debugging
+        if (err.code === 'InvalidResourceName') {
+          console.error(`Container name '${config.storage.container}' is invalid. Container names must be lowercase, 3-63 characters, and contain only letters, numbers, and hyphens.`);
+        }
+        // Don't throw - allow app to continue, container might exist
+      }
+    }
 
     console.log('Azure Blob Storage initialized successfully');
   } catch (error) {
-    console.error('Error initializing Blob Storage:', error);
-    throw error;
+    console.error('Error initializing Blob Storage:', error.message);
+    // Don't throw in development to allow app to start
+    if (config.server.nodeEnv === 'production') {
+      throw error;
+    }
   }
 }
 

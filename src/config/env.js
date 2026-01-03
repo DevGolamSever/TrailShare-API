@@ -22,6 +22,32 @@ requiredEnvVars.forEach(envVar => {
   }
 });
 
+// Sanitize Azure Blob Storage container name
+// Rules: lowercase, 3-63 chars, letters/numbers/hyphens only, no leading/trailing hyphens
+function sanitizeContainerName(name) {
+  if (!name) return 'cloudpix-files';
+  
+  // Convert to lowercase
+  let sanitized = name.toLowerCase();
+  
+  // Remove invalid characters (keep only letters, numbers, hyphens)
+  sanitized = sanitized.replace(/[^a-z0-9-]/g, '');
+  
+  // Remove leading and trailing hyphens
+  sanitized = sanitized.replace(/^-+|-+$/g, '');
+  
+  // Ensure length is between 3-63 characters
+  if (sanitized.length < 3) {
+    sanitized = sanitized.padEnd(3, '0');
+  } else if (sanitized.length > 63) {
+    sanitized = sanitized.substring(0, 63);
+    // Remove trailing hyphen if truncated
+    sanitized = sanitized.replace(/-+$/, '');
+  }
+  
+  return sanitized || 'cloudpix-files';
+}
+
 module.exports = {
   cosmos: {
     endpoint: process.env.COSMOS_DB_ENDPOINT,
@@ -31,7 +57,7 @@ module.exports = {
   },
   storage: {
     connectionString: process.env.AZURE_BLOB_CONNECTION_STRING,
-    container: process.env.BLOB_CONTAINER_NAME || 'cloudpix-files'
+    container: sanitizeContainerName(process.env.BLOB_CONTAINER_NAME || 'cloudpix-files')
   },
   jwt: {
     secret: process.env.JWT_SECRET,

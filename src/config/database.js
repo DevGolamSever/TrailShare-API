@@ -19,10 +19,23 @@ const containers = {
 // Initialize containers
 async function initializeContainers() {
   try {
+    if (!config.cosmos.endpoint || !config.cosmos.key) {
+      throw new Error('Cosmos DB endpoint and key are required');
+    }
+
     // Create database if it doesn't exist
-    await database.read().catch(async () => {
-      await client.databases.createIfNotExists({ id: config.cosmos.database });
-    });
+    try {
+      await database.read();
+      console.log(`Cosmos DB database '${config.cosmos.database}' exists`);
+    } catch (error) {
+      if (error.code === 404) {
+        console.log(`Creating Cosmos DB database '${config.cosmos.database}'...`);
+        await client.databases.createIfNotExists({ id: config.cosmos.database });
+        console.log(`Cosmos DB database '${config.cosmos.database}' created`);
+      } else {
+        throw error;
+      }
+    }
 
     // Create containers with partition keys
     const usersContainer = database.container('users');
@@ -31,33 +44,31 @@ async function initializeContainers() {
     const moderationFlagsContainer = database.container('moderationFlags');
 
     // Create containers if they don't exist
-    await usersContainer.read().catch(async () => {
-      await database.containers.createIfNotExists({
-        id: 'users',
-        partitionKey: { paths: ['/id'] }
-      });
-    });
+    const containerConfigs = [
+      { name: 'users', partitionKey: { paths: ['/id'] } },
+      { name: 'mediaItems', partitionKey: { paths: ['/artistId'] } },
+      { name: 'portfolios', partitionKey: { paths: ['/artistId'] } },
+      { name: 'moderationFlags', partitionKey: { paths: ['/mediaId'] } }
+    ];
 
-    await mediaItemsContainer.read().catch(async () => {
-      await database.containers.createIfNotExists({
-        id: 'mediaItems',
-        partitionKey: { paths: ['/artistId'] }
-      });
-    });
-
-    await portfoliosContainer.read().catch(async () => {
-      await database.containers.createIfNotExists({
-        id: 'portfolios',
-        partitionKey: { paths: ['/artistId'] }
-      });
-    });
-
-    await moderationFlagsContainer.read().catch(async () => {
-      await database.containers.createIfNotExists({
-        id: 'moderationFlags',
-        partitionKey: { paths: ['/mediaId'] }
-      });
-    });
+    for (const containerConfig of containerConfigs) {
+      const container = database.container(containerConfig.name);
+      try {
+        await container.read();
+        console.log(`Cosmos DB container '${containerConfig.name}' exists`);
+      } catch (error) {
+        if (error.code === 404) {
+          console.log(`Creating Cosmos DB container '${containerConfig.name}'...`);
+          await database.containers.createIfNotExists({
+            id: containerConfig.name,
+            partitionKey: containerConfig.partitionKey
+          });
+          console.log(`Cosmos DB container '${containerConfig.name}' created`);
+        } else {
+          console.error(`Error checking container '${containerConfig.name}':`, error.message);
+        }
+      }
+    }
 
     // Store container references
     containers.users = usersContainer;

@@ -5,7 +5,14 @@ let client = null;
 
 function initializeAppInsights() {
   if (!config.applicationInsights.connectionString) {
-    console.warn('Application Insights connection string not provided');
+    console.warn('Application Insights connection string not provided - telemetry disabled');
+    return null;
+  }
+
+  // Validate connection string format
+  if (!config.applicationInsights.connectionString.includes('InstrumentationKey=') && 
+      !config.applicationInsights.connectionString.includes('IngestionEndpoint=')) {
+    console.warn('Application Insights connection string appears invalid - telemetry disabled');
     return null;
   }
 
@@ -19,16 +26,22 @@ function initializeAppInsights() {
       .setAutoCollectConsole(true, true)
       .setUseDiskRetryCaching(true)
       .setSendLiveMetrics(true)
+      .setInternalLogging(false, false) // Disable internal logging to reduce noise
       .start();
 
     client = appInsights.defaultClient;
-    client.context.tags[client.context.keys.cloudRole] = 'artshare-backend';
-    client.context.tags[client.context.keys.cloudRoleInstance] = process.env.NODE_ENV || 'development';
+    
+    // Suppress invalid workspace errors by handling them gracefully
+    if (client && client.context && client.context.tags && client.context.keys) {
+      client.context.tags[client.context.keys.cloudRole] = 'artshare-backend';
+      client.context.tags[client.context.keys.cloudRoleInstance] = process.env.NODE_ENV || 'development';
+    }
 
     console.log('Application Insights initialized');
     return client;
   } catch (error) {
-    console.error('Failed to initialize Application Insights:', error);
+    console.warn('Failed to initialize Application Insights:', error.message);
+    console.warn('Application will continue without telemetry');
     return null;
   }
 }

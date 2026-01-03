@@ -120,11 +120,12 @@ app.use(errorHandler);
 // Initialize database and storage
 async function start() {
   try {
-    // Initialize Application Insights first
+    // Initialize Application Insights first (non-blocking)
     initializeAppInsights();
     
+    // Initialize database and storage
     await initializeContainers();
-    initializeStorage();
+    await initializeStorage();
     
     const port = config.server.port;
     app.listen(port, () => {
